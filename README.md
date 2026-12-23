@@ -1,6 +1,6 @@
 # CineFlow
 
-CineFlow is a booking and operations platform for a single cinema. Online Customers pick a Showtime, hold Seats, complete a simulated Payment, and receive a QR Ticket. Booking Staff sell at the counter and admit Bookings. Administrators manage Movies, Halls, Showtimes, and Staff accounts.
+CineFlow is a booking and operations platform for a single cinema. Online Customers pick a Showtime, hold Seats, complete a simulated Payment, and receive a QR Ticket. Booking Staff sell at the counter and admit Bookings. Administrators manage Movies, Halls, Showtimes, and Booking Staff accounts.
 
 It is a portfolio project: a ground-up rebuild of a 2017 Java Swing desktop application as a Spring Boot, React, and PostgreSQL web application. The original is preserved in [`legacy/`](legacy/README.md).
 
@@ -29,7 +29,7 @@ It is a portfolio project: a ground-up rebuild of a 2017 Java Swing desktop appl
 | --- | --- |
 | Online Customer | Browse Movies and Showtimes in Cinema Time; select Seats on a live Seat Map; hold them for ten minutes; choose Adult or Child tickets; pay with a simulated card; print a Ticket; retrieve a Booking by email and Booking Reference |
 | Booking Staff | Sell to Walk-in Customers for Cash or Card without recording personal details; see held, booked, and disabled Seats separately; admit a Booking once by QR scan or Booking Reference |
-| Administrator | Import and refresh Movies from TMDB or OMDb; create Halls and disable Seats; schedule Showtimes and set prices; create, deactivate, and reset Staff accounts |
+| Administrator | Import and refresh Movies from TMDB or OMDb; create Halls and disable Seats; schedule Showtimes and set prices; create, deactivate, and reset Booking Staff accounts |
 
 ## Screenshots
 
@@ -113,7 +113,7 @@ cd backend
 
 If Git checked the repository out on Windows, use the PowerShell version. Bash would read the Windows line endings in `.env` as part of each value.
 
-`CINEFLOW_JWT_SECRET` and the bootstrap Administrator values are required. `CINEFLOW_AUTH_COOKIE_SECURE=false` is for local HTTP only.
+Key local variables in `.env.example` are `CINEFLOW_DATASOURCE_URL`, `CINEFLOW_DATASOURCE_USERNAME`, `CINEFLOW_DATASOURCE_PASSWORD`, `CINEFLOW_BOOTSTRAP_ADMIN_USERNAME`, `CINEFLOW_BOOTSTRAP_ADMIN_PASSWORD`, `CINEFLOW_JWT_SECRET`, and `CINEFLOW_AUTH_COOKIE_SECURE` (`false` is for local HTTP only). `CINEFLOW_JWT_SECRET` and the bootstrap Administrator values are required.
 
 ### 3. Frontend (Vite)
 
@@ -199,10 +199,15 @@ The accessibility target is WCAG 2.2 AA. Seat states combine a border style, a g
 - Payments are simulated. Bookings are final, with no cancellation, refund, or email delivery.
 - Customer emails are anonymized seven days after the Showtime. The fixture Showtime is in 2099, so emails used on it are effectively kept.
 - The Booking Limit defaults to ten and has no settings screen; changing it requires SQL.
-- Staff have no Booking search. They can view a Showtime's Seat Map or admit by Booking Reference.
+- Booking Staff have no Booking search. They can view a Showtime's Seat Map or admit by Booking Reference.
 - Admission does not check the Showtime date, which is why the 2099 fixture can be admitted today.
 - Rate limits and STOMP subscriptions live in memory, so the application is designed for one instance.
 - Playwright end-to-end suites are a [future enhancement](docs/future-enhancements.md).
+
+**Security**
+
+- **Shared demo risk:** shared sandbox Staff credentials and visitor-retained data create a vandalism and data-growth risk. CineFlow mitigates this with Audit Events, rate limits, restrictive deletion, and manual restore rather than production tenant isolation.
+- **Volatile rate limits:** rate limits are held in memory and reset whenever Render spins the container down.
 
 ## TMDB attribution and non-commercial use
 

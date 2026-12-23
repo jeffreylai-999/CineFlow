@@ -87,7 +87,7 @@ Route checks only shape the interface. Spring Security enforces every role on th
 
 `SeatGrid` draws Seats and reports clicks; it knows nothing about policy. Customer, counter-sale, and Hall pages each map their own data to its visual states.
 
-Styling uses Tailwind CSS v4 and vendored components ([ADR 0004](adr/0004-vendor-shadcn-components-on-tailwind-v4-and-base-ui.md)). `components.json` fixes the `new-york` style, `zinc` base colour, and CSS variables, checked against shadcn CLI 4.21.0. Component source comes from the `base-nova` registry. Vendor each component in its own commit.
+Styling uses Tailwind CSS v4 and vendored components ([ADR 0004](adr/0004-vendor-shadcn-components-on-tailwind-v4-and-base-ui.md)). `components.json` fixes the `new-york` style, `zinc` base colour, and CSS variables, checked against shadcn CLI 4.21.0. Component source comes from the `base-nova` registry. See [`AGENTS.md`](../AGENTS.md#vendored-ui-components) for the vendoring commit convention.
 
 ## Booking data flow
 
@@ -124,7 +124,7 @@ What keeps this correct:
 - **Limited disclosure.** The public API reports a Seat only as available or unavailable. The reason (held, booked, or disabled) appears only in Staff responses.
 - **Opaque Tickets.** The QR code carries a random token. The database stores only its SHA-256 hash, so the code cannot be shown again on retrieval.
 
-Counter sales use the same hold and confirmation logic through `/api/staff/showtimes`, with a later cutoff and no customer email. Admission inserts one row per Booking, so a second attempt reports that it was already admitted.
+Counter sales use the same hold and confirmation logic through `/api/staff/showtimes`, until the Counter Sales Cutoff and with no customer email. Admission inserts one row per Booking, so a second attempt reports that it was already admitted.
 
 Hall schedules have a similar database guard: an exclusion constraint rejects overlapping Showtimes, including the 15-minute Cleaning Buffer.
 

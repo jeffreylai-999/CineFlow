@@ -2,6 +2,8 @@
 
 CineFlow ships as **one Docker image**: Spring Boot serves the compiled React page and the REST interface from a single origin. PostgreSQL lives in Supabase, not on Render's ephemeral filesystem.
 
+The public demo is not deployed yet. Its address will be `https://<your-render-service>.onrender.com`. For how the parts fit together, see [architecture](architecture.md).
+
 Pair **Render Singapore** with **Supabase `ap-southeast-1` (Singapore)** so Cinema Time (`Asia/Kuala_Lumpur`) stays close to both the app and the database.
 
 ## Secrets stay out of git
@@ -41,30 +43,7 @@ Take the real hostname from the Supabase **Connect** dialog's JDBC **Session poo
 2. Save the database password in a password manager. Reset it from Database Settings if it is lost.
 3. Leave application tables in the private `cineflow` schema. Flyway creates that schema on first boot; it is not exposed by Supabase's Data API (which defaults to `public`).
 4. Do **not** schedule a demo-data reset. Public demonstration rows persist until someone changes them.
-5. Keep an independent `pg_dump` of the `cineflow` schema. Free hosting is not a durability guarantee. Prove dump and restore locally with sanitized fixtures via `bash scripts/prove-backup-restore.sh` (see [`docs/release-verification.md`](release-verification.md)).
-
-```bash
-# Store the password in ~/.pgpass (chmod 0600), never in the command or shell history:
-# hostname:port:database:username:password
-# aws-0-ap-southeast-1.pooler.supabase.com:5432:postgres:postgres.<project-ref>:<password>
-
-pg_dump "postgresql://postgres.<project-ref>@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=require" \
-  --schema=cineflow --file=cineflow.dump
-```
-
-A `pg_dump --schema=cineflow` plain SQL file already contains `CREATE SCHEMA cineflow;`. Do **not** pre-create that schema before replay — with `ON_ERROR_STOP` the duplicate aborts the restore. `pg_dump --schema` also omits `CREATE EXTENSION` for `btree_gist` even though Flyway installs it into `cineflow`, so inject the extension immediately after the dump’s own schema creation (same approach as `scripts/prove-backup-restore.sh`):
-
-```bash
-awk '
-  /^CREATE SCHEMA cineflow;/ {
-    print
-    print "CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA cineflow;"
-    next
-  }
-  { print }
-' cineflow.dump | psql "postgresql://postgres.<project-ref>@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=require" \
-  -v ON_ERROR_STOP=1
-```
+5. Schedule your own backups. See [Back up and restore](#back-up-and-restore).
 
 ## Apply the Render Blueprint
 
@@ -94,7 +73,9 @@ A Free web service **spins down after 15 minutes** without inbound HTTP or WebSo
 
 These timings come from [Render's Free instance docs](https://render.com/docs/free). After the Blueprint is live, confirm a first request after idle shows that wake-up, then a ready Movie catalog page.
 
-STOMP clients (later issues) must reconnect after a sleep. Movie catalog HTTP traffic is enough to wake the service.
+Open STOMP connections drop when the service sleeps. The Seat Map client reconnects and fetches current availability through REST. In-memory rate-limit counters also reset. Any HTTP request is enough to wake the service.
+
+Cron jobs run inside Supabase, so they continue while Render sleeps.
 
 ## Restore a paused Supabase Free project
 
@@ -108,7 +89,64 @@ To restore (available for **one year** after pause):
 
 The project returns with its data and configuration. Render will fail readiness until Postgres accepts connections again; the next inbound request after resume should reach a healthy app once Flyway validates the existing schema (it will not re-insert fixtures).
 
-If the one-year window has passed, create a new project and restore from the independent `pg_dump`.
+Cron does not run while the project is paused. After resuming, check the [job history](#cron-jobs) or run the functions manually.
+
+If the one-year window has passed, create a new project and follow [Back up and restore](#back-up-and-restore).
+
+## Back up and restore
+
+Supabase Free does not include automatic backups, so keep your own `pg_dump` of the `cineflow` schema. Take one before each risky change and on whatever schedule you can afford to lose data between. Store dumps outside git: they contain Customer emails and Staff password hashes.
+
+### Back up
+
+Use `pg_dump` and `psql` from a PostgreSQL release at least as new as the Supabase server.
+
+```bash
+# Store the password in ~/.pgpass (chmod 0600), never in the command or shell history:
+# hostname:port:database:username:password
+# aws-0-ap-southeast-1.pooler.supabase.com:5432:postgres:postgres.<project-ref>:<password>
+
+pg_dump "postgresql://postgres.<project-ref>@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=require" \
+  --schema=cineflow --file=cineflow.dump
+```
+
+### Restore into a new project
+
+Restore **before** the first Render deploy against the new project, so that Flyway finds the restored history instead of creating a fresh schema.
+
+The dump already contains `CREATE SCHEMA cineflow;`, so do not create the schema first. It omits the `btree_gist` extension, which the Showtime overlap constraint needs, so the command below adds it at the right point:
+
+```bash
+awk '
+  /^CREATE SCHEMA cineflow;/ {
+    print
+    print "CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA cineflow;"
+    next
+  }
+  { print }
+' cineflow.dump | psql "postgresql://postgres.<new-project-ref>@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=require" \
+  -v ON_ERROR_STOP=1
+```
+
+Then finish the move:
+
+1. **Recreate the Cron jobs.** They live in the `cron` schema, which the dump does not include. Flyway will not recreate them either, because the restored history marks those migrations as applied. Run this in the Supabase SQL editor:
+
+   ```sql
+   create extension if not exists pg_cron;
+   select cron.schedule('anonymize-expired-booking-emails', '17 * * * *', 'SELECT cineflow.anonymize_expired_booking_emails()');
+   select cron.schedule('archive-eligible-movies', '23 * * * *', 'SELECT cineflow.archive_eligible_movies()');
+   select cron.schedule('cleanup-expired-seat-holds', '29 * * * *', 'SELECT cineflow.cleanup_expired_seat_holds()');
+   select cron.schedule('cleanup-expired-refresh-tokens', '37 * * * *', 'SELECT cineflow.cleanup_expired_refresh_tokens()');
+   select cron.schedule('cleanup-cron-job-history', '47 3 * * *', 'SELECT cineflow.cleanup_cron_job_history()');
+   ```
+
+2. Update the three `CINEFLOW_DATASOURCE_*` values in Render and redeploy.
+3. Confirm that readiness is `UP`, the catalog lists Movies, and `cron.job` contains five jobs.
+
+To replace a damaged schema in the same project, stop the Render service, take a final dump, run `drop schema cineflow cascade;`, and restore as above. The existing Cron jobs remain, so skip step 1.
+
+`bash scripts/prove-backup-restore.sh` proves the dump and restore locally with sanitized fixtures. It does not cover Cron, because the local database has no `pg_cron`.
 
 ## Cron jobs
 
@@ -119,10 +157,10 @@ Database-only automation runs as idempotent PostgreSQL functions scheduled by [S
 | `anonymize-expired-booking-emails` | `17 * * * *` (hourly) | `cineflow.anonymize_expired_booking_emails()` | Replace the Online Customer email with `anonymized@cineflow.invalid` seven days after the Showtime. Booking, Payment, booked Seats, Ticket, and Admission history are preserved |
 | `archive-eligible-movies` | `23 * * * *` (hourly) | `cineflow.archive_eligible_movies()` | Archive Movies that have at least one ended Showtime and no current or future Showtime. Writes a SYSTEM `MOVIE_ARCHIVED` Audit Event |
 | `cleanup-expired-seat-holds` | `29 * * * *` (hourly) | `cineflow.cleanup_expired_seat_holds()` | Delete expired Seat Holds and HOLD claims. Availability already treats expired holds as free; cleanup only reduces storage |
-| `cleanup-expired-refresh-tokens` | `37 * * * *` (hourly) | `cineflow.cleanup_expired_refresh_tokens()` | Delete refresh tokens past `expires_at` |
+| `cleanup-expired-refresh-tokens` | `37 * * * *` (hourly) | `cineflow.cleanup_expired_refresh_tokens()` | Delete expired refresh tokens once no live token remains in their family, so reuse of a rotated token can still be detected |
 | `cleanup-cron-job-history` | `47 3 * * *` (daily) | `cineflow.cleanup_cron_job_history()` | Remove `cron.job_run_details` rows older than seven days |
 
-These jobs are database-only. Edge Functions stay reserved for automation that needs outbound HTTP, with call secrets stored in Supabase Vault. No job resets public demonstration data.
+No job resets public demonstration data. After the first deploy, confirm that all five jobs exist. If any are missing, enable `pg_cron` under **Integrations** and run the statements in [Restore into a new project](#restore-into-a-new-project).
 
 Inspect job definitions and run history in the `cron` schema:
 
@@ -147,6 +185,19 @@ select cineflow.cleanup_cron_job_history();
 Each function takes an optional `as_of TIMESTAMPTZ` argument (defaulting to `now()`) so retention boundaries can be exercised in tests. They return the number of rows affected and are idempotent: repeated runs change nothing further.
 
 TMDB descriptive metadata must be refreshed within six months. The Administrator Movies page warns during the final thirty days so Staff can refresh from the original source or archive the Movie.
+
+Refreshing is manual. No scheduled job calls TMDB or OMDb.
+
+## Edge Functions and Vault
+
+**CineFlow deploys no Edge Functions and stores nothing in Supabase Vault.** There is nothing to configure here for the current release. All scheduled work stays inside PostgreSQL, and Spring Boot makes the only outbound calls, to TMDB and OMDb.
+
+Edge Functions are reserved for future scheduled work that needs outbound HTTP, such as refreshing TMDB metadata automatically ([ADR 0003](adr/0003-use-supabase-postgres-and-cron.md)). If one is added:
+
+- Schedule it from Supabase Cron with `pg_net`, following Supabase's [scheduling guide](https://supabase.com/docs/guides/functions/schedule-functions).
+- Keep the project URL and the key used to call it in [Vault](https://supabase.com/docs/guides/database/vault). Never put them in a migration or in the job's SQL text.
+- Keep provider keys in the function's own secrets, separate from the Render values.
+- Make it safe to repeat, and add the job to the table above and to the restore steps.
 
 ## Local stand-in
 

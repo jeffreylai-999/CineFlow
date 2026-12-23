@@ -103,3 +103,19 @@ Procedure mirrors `docs/deployment.md` (`pg_dump --schema=cineflow`). The proof 
 ## Playwright end-to-end
 
 Deferred as a future enhancement. See `docs/future-enhancements.md`. This does not remove Playwright as the Vitest browser-mode provider.
+
+## Documentation walkthrough (#19)
+
+Run on 2026-12-23 against the Compose stack, starting from an empty database and the values in `.env.example`. A temporary Playwright script drove the [README journey](../README.md#quick-start-clone-to-verified-journey) in Chromium and captured the README screenshots. The script is not part of the repository.
+
+| Step | Result |
+| --- | --- |
+| Catalog lists the fixture Showtime | Pass |
+| Seat Hold appears in a second browser without a reload | Pass |
+| Declined card keeps the hold; accepted card confirms the Booking | Pass |
+| Ticket retrieval by email and Booking Reference | Pass |
+| Counter sale for a Walk-in Customer | Pass |
+| Admission by Booking Reference; second attempt rejected | Pass |
+| OpenAPI JSON and Swagger UI respond | Pass |
+
+QR camera scanning, provider imports, and the hosted Render and Supabase deployment were not exercised in this walkthrough.

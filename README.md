@@ -18,7 +18,7 @@ CineFlow is a cinema booking platform. This repository holds the preserved 2017 
 
 - OpenJDK 25
 - Node.js 24+ and [pnpm](https://pnpm.io/) 11+
-- Docker Desktop (for Compose, Testcontainers, and image builds)
+- Docker Engine (Compose plugin, Testcontainers, and image builds) — on Windows, native Docker CE inside WSL2 (e.g. Ubuntu 26.04 LTS) with the repo stored on the WSL ext4 filesystem (`~/GitHub/CineFlow`) is recommended over Docker Desktop for lower idle memory and faster file I/O; Docker Desktop also works.
 
 ## Local development
 

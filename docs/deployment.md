@@ -2,7 +2,7 @@
 
 CineFlow ships as **one Docker image**: Spring Boot serves the compiled React page and the REST interface from a single origin. PostgreSQL lives in Supabase, not on Render's ephemeral filesystem.
 
-The public demo is not deployed yet. Its address will be `https://<your-render-service>.onrender.com`. For how the parts fit together, see [architecture](architecture.md).
+The public demo is live at <https://cineflow-h0wh.onrender.com>. For how the parts fit together, see [architecture](architecture.md).
 
 Pair **Render Singapore** with **Supabase `ap-southeast-1` (Singapore)** so Cinema Time (`Asia/Kuala_Lumpur`) stays close to both the app and the database.
 
@@ -51,9 +51,9 @@ Take the real hostname from the Supabase **Connect** dialog's JDBC **Session poo
 2. When prompted, paste the three `CINEFLOW_DATASOURCE_*` values plus `CINEFLOW_JWT_SECRET`, the bootstrap Administrator username and password, `CINEFLOW_TMDB_ACCESS_TOKEN`, and `CINEFLOW_OMDB_API_KEY`. Leave them out of git. The Blueprint sets `CINEFLOW_AUTH_COOKIE_SECURE=true`.
 3. Wait for the first deploy. Flyway applies all packaged migrations once (`V1__movie_catalog.sql` through `V12__movie_and_expired_record_lifecycle.sql`, including hall seat maps, catalog provider settings, Showtimes, the cinema-wide Booking Limit, Seat Holds, online checkout, email anonymization, counter sales, Admissions, and Movie lifecycle Cron jobs); later deploys reuse the same schema. Production does not seed Booking Staff; the first Administrator comes from the bootstrap secrets.
 4. Confirm one HTTPS origin:
-   - `https://<service>.onrender.com/` serves the Movie catalog page
-   - `https://<service>.onrender.com/api/movies` returns Movies that have current or future Showtimes
-   - `https://<service>.onrender.com/actuator/health/readiness` returns `{"status":"UP"}`
+   - `https://cineflow-h0wh.onrender.com/` serves the Movie catalog page
+   - `https://cineflow-h0wh.onrender.com/api/movies` returns Movies that have current or future Showtimes
+   - `https://cineflow-h0wh.onrender.com/actuator/health/readiness` returns `{"status":"UP"}`
 
 Auto-deploy runs when CI checks on the linked branch pass (`autoDeployTrigger: checksPass`).
 

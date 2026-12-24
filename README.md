@@ -4,7 +4,7 @@ CineFlow is a booking and operations platform for a single cinema. Online Custom
 
 It is a portfolio project: a ground-up rebuild of a 2017 Java Swing desktop application as a Spring Boot, React, and PostgreSQL web application. The original is preserved in [`legacy/`](legacy/README.md).
 
-**Public demo:** `https://<your-render-service>.onrender.com` (placeholder: deployment is pending). Until it is live, [run it locally](#quick-start-clone-to-verified-journey).
+**Public demo:** <https://cineflow-h0wh.onrender.com> — a live Render Free + Supabase Free deployment. It sleeps after inactivity and takes about a minute to wake; you can also [run it locally](#quick-start-clone-to-verified-journey).
 
 | Read this | For |
 | --- | --- |
